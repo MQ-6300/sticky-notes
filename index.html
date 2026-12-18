@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+  <title>便签本</title>
+  <style>
+    :root {
+      --bg: #f7f5f0;
+      --surface: #ffffff;
+      --ink: #2b2b2b;
+      --muted: #8a8578;
+      --line: #ece8de;
+      --accent: #e08a3c;
+      --accent-ink: #ffffff;
+      --shadow: 0 2px 10px rgba(60, 50, 30, 0.08);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      line-height: 1.6;
+    }
+
+    .app {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 24px 18px 60px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 22px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      color: var(--accent-ink);
+      font-size: 19px;
+      font-weight: 700;
+      box-shadow: var(--shadow);
+    }
+
+    .brand h1 {
+      font-size: 20px;
+      margin: 0;
+      letter-spacing: 0.5px;
+    }
+
+    .add-btn {
+      border: none;
+      background: var(--accent);
+      color: var(--accent-ink);
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      font-size: 28px;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      box-shadow: var(--shadow);
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .add-btn:hover { background: #cf7b30; transform: translateY(-1px); }
+    .add-btn:active { transform: scale(0.94); }
+
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+      margin: 0 0 14px;
+    }
+
+    /* 单列便签列表：一排只显示一个便签 */
+    .notes {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .note {
+      position: relative;
+      background: var(--surface);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px 18px 16px 22px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    .note:hover { transform: translateY(-2px); }
+
+    .note::before {
+      content: "";
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 5px;
+      background: var(--stripe, var(--accent));
+    }
+
+    .note-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .note-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 0;
+      word-break: break-word;
+    }
+
+    .note-date {
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .note-body {
+      margin: 10px 0 0;
+      font-size: 14px;
+      color: #4a4a4a;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .note-imgs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .note-imgs img {
+      width: 84px;
+      height: 84px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 60px 20px;
+      border: 1px dashed var(--line);
+      border-radius: var(--radius);
+    }
+    .empty .big { font-size: 40px; display: block; margin-bottom: 10px; }
+
+    /* 编辑弹层 */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(30, 26, 20, 0.45);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 40px 16px;
+      overflow-y: auto;
+      z-index: 10;
+    }
+    .overlay.open { display: flex; }
+
+    .sheet {
+      background: var(--surface);
+      width: 100%;
+      max-width: 560px;
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+    }
+
+    .sheet h2 { margin: 0 0 16px; font-size: 18px; }
+
+    .field { margin-bottom: 14px; }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .field input[type="text"],
+    .field textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      font-family: inherit;
+      color: var(--ink);
+      resize: vertical;
+    }
+    .field textarea { min-height: 130px; }
+
+    .date-readonly {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .img-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .img-add {
+      border: 1px dashed var(--accent);
+      color: var(--accent);
+      background: transparent;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .img-preview {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .img-thumb {
+      position: relative;
+    }
+    .img-thumb img {
+      width: 72px; height: 72px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+    }
+    .img-thumb button {
+      position: absolute;
+      top: -6px; right: -6px;
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      border: none;
+      background: #333;
+      color: #fff;
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 9px 18px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn.danger { color: #b0413e; border-color: #e6c6c4; margin-right: auto; }
+    .btn:hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="brand-mark">便</div>
+        <h1>便签本</h1>
+      </div>
+      <button class="add-btn" id="addBtn" title="新增便签" aria-label="新增便签">+</button>
+    </header>
+
+    <p class="hint">记录此刻的想法 · 单列排布 · 支持插入图片</p>
+
+    <main class="notes" id="noteList"></main>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <h2 id="sheetTitle">新增便签</h2>
+
+      <div class="field">
+        <label for="titleInput">标题</label>
+        <input type="text" id="titleInput" placeholder="给这张便签起个标题" />
+      </div>
+
+      <div class="field">
+        <label>日期</label>
+        <div class="date-readonly" id="dateText"></div>
+      </div>
+
+      <div class="field">
+        <label for="bodyInput">内容（字数不限）</label>
+        <textarea id="bodyInput" placeholder="写点什么吧……"></textarea>
+      </div>
+
+      <div class="field">
+        <label>图片</label>
+        <div class="img-toolbar">
+          <button class="img-add" id="imgAddBtn" type="button">插入图片</button>
+          <input type="file" id="imgInput" accept="image/*" multiple hidden />
+          <span class="date-readonly" id="imgCount">未选择图片</span>
+        </div>
+        <div class="img-preview" id="imgPreview"></div>
+      </div>
+
+      <div class="actions">
+        <button class="btn danger" id="deleteBtn" type="button">删除</button>
+        <button class="btn" id="cancelBtn" type="button">取消</button>
+        <button class="btn primary" id="saveBtn" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var STORAGE_KEY = "sticky_notes_v1";
+      var STRIPES = ["#e08a3c", "#5aa9a0", "#d06f8b", "#7a86d1", "#c8a23c", "#6aa86a"];
+      var MAX_IMG_EDGE = 1280; // 压缩后最长边，便于本地存储
+      var JPEG_QUALITY = 0.78;
+
+      var notes = [];
+      var editingId = null; // null 表示新增
+      var draftImages = []; // 弹层内暂存的图片 base64
+
+      var el = {
+        list: document.getElementById("noteList"),
+        addBtn: document.getElementById("addBtn"),
+        overlay: document.getElementById("overlay"),
+        sheetTitle: document.getElementById("sheetTitle"),
+        titleInput: document.getElementById("titleInput"),
+        bodyInput: document.getElementById("bodyInput"),
+        dateText: document.getElementById("dateText"),
+        imgAddBtn: document.getElementById("imgAddBtn"),
+        imgInput: document.getElementById("imgInput"),
+        imgCount: document.getElementById("imgCount"),
+        imgPreview: document.getElementById("imgPreview"),
+        saveBtn: document.getElementById("saveBtn"),
+        cancelBtn: document.getElementById("cancelBtn"),
+        deleteBtn: document.getElementById("deleteBtn")
+      };
+
+      function loadNotes() {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          notes = raw ? JSON.parse(raw) : [];
+          if (!Array.isArray(notes)) notes = [];
+        } catch (e) {
+          notes = [];
+        }
+      }
+
+      function saveNotes() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+        } catch (e) {
+          alert("本地存储空间不足，图片过多或过大时可能无法保存。建议减少图片数量。");
+        }
+      }
+
+      function pad(n) { return n < 10 ? "0" + n : "" + n; }
+
+      function formatDate(iso) {
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return "";
+        return d.getFullYear() + "年" + pad(d.getMonth() + 1) + "月" + pad(d.getDate()) +
+          " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+      }
+
+      function escapeHtml(s) {
+        return String(s || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function render() {
+        if (notes.length === 0) {
+          el.list.innerHTML =
+            '<div class="empty"><span class="big">✎</span>还没有便签，点击右上角 + 新建一张吧</div>';
+          return;
+        }
+        var html = "";
+        notes.forEach(function (note, idx) {
+          var stripe = STRIPES[idx % STRIPES.length];
+          var imgs = "";
+          if (note.images && note.images.length) {
+            imgs = '<div class="note-imgs">';
+            note.images.forEach(function (src) {
+              imgs += '<img src="' + src + '" alt="便签图片" />';
+            });
+            imgs += "</div>";
+          }
+          html +=
+            '<article class="note" data-id="' + escapeHtml(note.id) + '" style="--stripe:' + stripe + '">' +
+              '<div class="note-head">' +
+                '<h3 class="note-title">' + escapeHtml(note.title || "无标题") + "</h3>" +
+                '<time class="note-date">' + escapeHtml(formatDate(note.updatedAt || note.createdAt)) + "</time>" +
+              "</div>" +
+              '<p class="note-body">' + escapeHtml(note.content || "") + "</p>" +
+              imgs +
+            "</article>";
+        });
+        el.list.innerHTML = html;
+      }
+
+      function openEditor(id) {
+        editingId = id || null;
+        var note = null;
+        if (editingId) {
+          for (var i = 0; i < notes.length; i++) {
+            if (notes[i].id === editingId) { note = notes[i]; break; }
+          }
+        }
+        el.sheetTitle.textContent = note ? "编辑便签" : "新增便签";
+        el.titleInput.value = note ? note.title || "" : "";
+        el.bodyInput.value = note ? note.content || "" : "";
+        draftImages = note && note.images ? note.images.slice() : [];
+        el.dateText.textContent = note
+          ? "创建于 " + formatDate(note.createdAt) + " · 更新于 " + formatDate(note.updatedAt)
+          : "保存后自动生成";
+        el.deleteBtn.hidden = !note;
+        renderDraftImages();
+        el.overlay.classList.add("open");
+        setTimeout(function () { el.titleInput.focus(); }, 30);
+      }
+
+      function closeEditor() {
+        el.overlay.classList.remove("open");
+        editingId = null;
+        draftImages = [];
+      }
+
+      function renderDraftImages() {
+        el.imgCount.textContent = draftImages.length
+          ? "已选择 " + draftImages.length + " 张图片"
+          : "未选择图片";
+        el.imgPreview.innerHTML = "";
+        draftImages.forEach(function (src, idx) {
+          var wrap = document.createElement("div");
+          wrap.className = "img-thumb";
+          var img = document.createElement("img");
+          img.src = src;
+          img.alt = "图片 " + (idx + 1);
+          var del = document.createElement("button");
+          del.type = "button";
+          del.textContent = "×";
+          del.title = "移除这张图片";
+          del.addEventListener("click", function () {
+            draftImages.splice(idx, 1);
+            renderDraftImages();
+          });
+          wrap.appendChild(img);
+          wrap.appendChild(del);
+          el.imgPreview.appendChild(wrap);
+        });
+      }
+
+      function compressImage(file) {
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onerror = function () { reject(new Error("读取图片失败")); };
+          reader.onload = function () {
+            var img = new Image();
+            img.onerror = function () { reject(new Error("解析图片失败")); };
+            img.onload = function () {
+              var w = img.width, h = img.height;
+              var scale = Math.min(1, MAX_IMG_EDGE / Math.max(w, h));
+              var nw = Math.max(1, Math.round(w * scale));
+              var nh = Math.max(1, Math.round(h * scale));
+              var canvas = document.createElement("canvas");
+              canvas.width = nw;
+              canvas.height = nh;
+              var ctx = canvas.getContext("2d");
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, nw, nh);
+              ctx.drawImage(img, 0, 0, nw, nh);
+              resolve(canvas.toDataURL("image/jpeg", JPEG_QUALITY));
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function makeId() {
+        return "n_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+      }
+
+      function saveCurrent() {
+        var now = new Date().toISOString();
+        var title = el.titleInput.value.trim();
+        var content = el.bodyInput.value; // 不做字数截断
+        if (!title && !content && draftImages.length === 0) {
+          alert("请至少填写标题、内容或插入一张图片。");
+          return;
+        }
+        if (editingId) {
+          for (var i = 0; i < notes.length; i++) {
+            if (notes[i].id === editingId) {
+              notes[i].title = title;
+              notes[i].content = content;
+              notes[i].images = draftImages.slice();
+              notes[i].updatedAt = now;
+              break;
+            }
+          }
+        } else {
+          notes.unshift({
+            id: makeId(),
+            title: title,
+            content: content,
+            images: draftImages.slice(),
+            createdAt: now,
+            updatedAt: now
+          });
+        }
+        saveNotes();
+        render();
+        closeEditor();
+      }
+
+      function deleteCurrent() {
+        if (!editingId) return;
+        if (!confirm("确定要删除这张便签吗？此操作不可撤销。")) return;
+        notes = notes.filter(function (n) { return n.id !== editingId; });
+        saveNotes();
+        render();
+        closeEditor();
+      }
+
+      el.addBtn.addEventListener("click", function () { openEditor(null); });
+      el.cancelBtn.addEventListener("click", closeEditor);
+      el.saveBtn.addEventListener("click", saveCurrent);
+      el.deleteBtn.addEventListener("click", deleteCurrent);
+
+      el.overlay.addEventListener("click", function (e) {
+        if (e.target === el.overlay) closeEditor();
+      });
+
+      el.list.addEventListener("click", function (e) {
+        var card = e.target.closest(".note");
+        if (card) openEditor(card.getAttribute("data-id"));
+      });
+
+      el.imgAddBtn.addEventListener("click", function () { el.imgInput.click(); });
+      el.imgInput.addEventListener("change", function () {
+        var files = Array.prototype.slice.call(el.imgInput.files || []);
+        if (!files.length) return;
+        Promise.all(files.map(compressImage)).then(function (results) {
+          draftImages = draftImages.concat(results);
+          renderDraftImages();
+          el.imgInput.value = "";
+        }).catch(function (err) {
+          alert(err.message || "图片处理失败");
+          el.imgInput.value = "";
+        });
+      });
+
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && el.overlay.classList.contains("open")) closeEditor();
+      });
+
+      loadNotes();
+      render();
+    })();
+  </script>
+</body>
+</html>
